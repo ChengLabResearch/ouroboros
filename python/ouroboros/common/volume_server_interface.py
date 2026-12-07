@@ -27,13 +27,22 @@ def copy_to_volume(files: list[dict]) -> tuple[bool, str]:
         was not.
     """
 
+    return _copy_input("copy-to-volume", files)
+
+
+def copy_first_frame_to_volume(files: list[dict]) -> tuple[bool, str]:
+    """Copy the first TIFF frame into a fresh destination under the plugin folder."""
+    return _copy_input("copy-first-frame-to-volume", files)
+
+
+def _copy_input(operation: str, files: list[dict]) -> tuple[bool, str]:
     data = {
         "volumeName": "ouroboros-volume",
-        "pluginFolderName": "main",
+        "pluginFolderName": PLUGIN_NAME,
         "files": files,
     }
 
-    return request_volume_server("copy-to-volume", data)
+    return request_volume_server(operation, data)
 
 
 def copy_to_host(files: list[dict], plugin_folder_name: str = PLUGIN_NAME) -> tuple[bool, str]:

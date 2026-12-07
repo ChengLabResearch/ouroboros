@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 import requests
@@ -36,19 +36,36 @@ async def copy_to_volume_call(file_path: str):
     return {"result": "File copied to volume!"}
 
 
+@app.post("/copy-first-frame-to-volume")
+async def copy_first_frame_to_volume_call(file_path: str):
+    ok, message = await copy_first_frame_to_volume([{"sourcePath": file_path, "targetPath": "./"}])
+    if not ok:
+        raise HTTPException(status_code=502, detail=message)
+    return {"result": "First frame copied to volume!"}
+
+
 # Volume server communication
 PLUGIN_NAME = "plugin-template"
 VOLUME_SERVER_URL = "http://host.docker.internal:3001"
 
 
 async def copy_to_volume(files):
+    return await _copy_input("copy-to-volume", files)
+
+
+async def copy_first_frame_to_volume(files: list[dict]) -> tuple[bool, str]:
+    """Copy the first TIFF frame into a fresh destination under the plugin folder."""
+    return await _copy_input("copy-first-frame-to-volume", files)
+
+
+async def _copy_input(operation: str, files: list[dict]) -> tuple[bool, str]:
     data = {
         "volumeName": "ouroboros-volume",
         "pluginFolderName": PLUGIN_NAME,
         "files": files,
     }
 
-    return await request_volume_server("copy-to-volume", data)
+    return await request_volume_server(operation, data)
 
 
 async def copy_to_host(files):

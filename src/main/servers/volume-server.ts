@@ -64,6 +64,10 @@ export async function copyToVolume(data: CopyToVolumeData): Promise<[boolean, st
 	return requestVolumeServer('copy-to-volume', data)
 }
 
+export async function copyFirstFrameToVolume(data: CopyToVolumeData): Promise<[boolean, string]> {
+	return requestVolumeServer('copy-first-frame-to-volume', data)
+}
+
 export async function copyToHost(data: CopyToHostData): Promise<[boolean, string]> {
 	return requestVolumeServer('copy-to-host', data)
 }

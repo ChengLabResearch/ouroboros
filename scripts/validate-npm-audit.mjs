@@ -81,11 +81,30 @@ const exceptions = [
 		reason: 'Reviewed development-only lint/build patterns do not enable optimizationLevel >= 2.'
 	},
 	{
-		advisory: 'GHSA-qwww-vcr4-c8h2',
-		sourcePackage: 'react-router',
-		via: { 'react-router': [], 'react-router-dom': ['react-router'] },
-		versions: { 'react-router': '7.18.2', 'react-router-dom': '7.18.2' },
-		reason: 'Both React Router packages are pinned to the patched v7 release 7.18.2.'
+		advisory: 'GHSA-c6wh-w8c3-cv3g',
+		sourcePackage: 'glob',
+		sourceVersion: '7.2.3',
+		developmentOnly: true,
+		// @electron/asar and rimraf use glob's v7 callback API. In 7.2.3,
+		// common.js ignoreMap compiles each supplied pattern directly.
+		via: {
+			'@electron/asar': ['glob'],
+			'@electron/universal': ['@electron/asar'],
+			'app-builder-lib': [
+				'@electron/asar',
+				'@electron/universal',
+				'dmg-builder',
+				'electron-builder-squirrel-windows'
+			],
+			'dmg-builder': ['app-builder-lib'],
+			'electron-builder': ['app-builder-lib', 'dmg-builder'],
+			'electron-builder-squirrel-windows': ['app-builder-lib', 'electron-winstaller'],
+			'electron-winstaller': ['@electron/asar', 'temp'],
+			glob: [],
+			rimraf: ['glob'],
+			temp: ['rimraf']
+		},
+		reason: 'The reviewed glob 7.2.3 packaging dependency does not interpolate root or cwd into ignore patterns.'
 	},
 	{
 		advisory: 'GHSA-hp3w-g68c-fv3c',
@@ -162,17 +181,6 @@ if (unapprovedPackages.length > 0) {
 }
 
 for (const exception of appliedExceptions) {
-	for (const [packageName, version] of Object.entries(exception.versions ?? {})) {
-		const packageJson = JSON.parse(
-			readFileSync(join(process.cwd(), 'node_modules', packageName, 'package.json'), 'utf8')
-		)
-		if (packageJson.version !== version) {
-			console.error(
-				`${packageName} ${packageJson.version} is not the approved version ${version}.`
-			)
-			process.exit(1)
-		}
-	}
 	console.warn(`Accepted reviewed npm audit finding ${exception.advisory}: ${exception.reason}`)
 }
 
@@ -187,12 +195,17 @@ function validateFinding(packageName, exception) {
 		seen.add(name)
 		const finding = vulnerabilities[name]
 		if (!finding || !Array.isArray(finding.via) || finding.via.length === 0) return false
-		if (exception.developmentOnly) {
+		const sourceVersion = name === exception.sourcePackage && exception.sourceVersion
+		if (exception.developmentOnly || sourceVersion) {
 			if (!Array.isArray(finding.nodes) || finding.nodes.length === 0) return false
 			lockedPackages ??= JSON.parse(
 				readFileSync(join(process.cwd(), 'package-lock.json'), 'utf8')
 			).packages
-			if (finding.nodes.some((node) => lockedPackages?.[node]?.dev !== true)) return false
+			for (const node of finding.nodes) {
+				const locked = lockedPackages?.[node]
+				if (exception.developmentOnly && locked?.dev !== true) return false
+				if (sourceVersion && locked?.version !== sourceVersion) return false
+			}
 		}
 
 		return finding.via.every((source) => {

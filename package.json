@@ -64,7 +64,7 @@
 		"prettier": "^3.8.1",
 		"react": "^19.2.4",
 		"react-dom": "^19.2.4",
-		"react-router-dom": "7.18.2",
+		"react-router-dom": "7.18.7",
 		"three": "^0.182.0",
 		"typescript": "^5.9.3",
 		"valibot": "^1.2.0",
@@ -74,6 +74,12 @@
 		"watcher": "^2.3.1"
 	},
 	"overrides": {
+		"@electron/rebuild": {
+			"node-gyp": "https://codeload.github.com/nodejs/node-gyp/tar.gz/d2ba4e579a29750fbbc80f3e47d856bb3a6e8f25"
+		},
+		"app-builder-lib": {
+			"tar": "^8.1.5"
+		},
 		"minimatch@>=7.0.0 <11.0.1": "^11.0.1"
 	}
 }

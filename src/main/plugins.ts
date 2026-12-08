@@ -1,16 +1,11 @@
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { existsSync } from 'fs'
 import fs from 'fs/promises'
 import { join } from 'path'
 import { parsePluginPackageJSON, PluginPackageJSON } from './schemas'
 import { fetchFolderContents, readFile } from './helpers'
 import { downloadRelease } from './plugin-release.mjs'
-import {
-	buildDockerCompose,
-	checkDocker,
-	startDockerCompose,
-	stopDockerCompose
-} from './servers/docker'
+import { buildDockerCompose, startDockerCompose, stopDockerCompose } from './servers/docker'
 import { getPluginFileURL } from './servers/file-server'
 
 export async function getPluginFolder(): Promise<string> {
@@ -309,89 +304,56 @@ export type PluginDetail = {
 	iconPath?: string
 }
 
-export async function startAllPlugins(): Promise<PluginDetail[]> {
-	const pluginFolder = await getPluginFolder()
-	await installPreinstalledPlugins(pluginFolder)
-	const plugins = await getPluginList(pluginFolder, true)
-
-	const dockerCheck = await checkDocker()
-
-	if (!dockerCheck.available) {
-		console.error(dockerCheck.error)
-
-		dialog.showErrorBox(
-			'Docker Not Found',
-			'Docker was not found on your system. Start Docker if it is installed, or download it.'
-		)
-	}
-
-	const pluginDetails: PluginDetail[] = []
-
-	plugins.forEach(async (plugin) => {
-		const json = plugin.json
-
-		if (!json) return
-
-		// Try to start the docker container
-		if (json.dockerCompose && dockerCheck.available) {
-			startDockerCompose({
-				cwd: join(plugin.folder),
-				config: join(plugin.folder, json.dockerCompose),
-				onError: (err) => {
-					console.log(
-						`An error occurred while starting plugin ${json.pluginName}'s Dockerfile:`,
-						err
-					)
-				}
-			})
-		}
-
-		const localPluginDetails: PluginDetail = {
-			id: json.name,
-			name: json.pluginName,
-			indexPath: getPluginFileURL(plugin.folderName, json.index)
-		}
-
-		// Get the icons
-		if (json.icon) {
-			const pathToIcon = getPluginFileURL(plugin.folderName, json.icon)
-			localPluginDetails.iconPath = pathToIcon
-		}
-
-		pluginDetails.push(localPluginDetails)
-	})
-
-	return pluginDetails
-}
+let pluginGeneration = 0
 
 export async function initializePlugins(
 	pluginDetails: PluginDetail[],
-	mainWindow: BrowserWindow
+	mainWindow: BrowserWindow,
+	dockerReady: Promise<boolean>
 ): Promise<void> {
-	startAllPlugins()
-		.then((result) => {
-			// Clear the plugin paths
-			pluginDetails.length = 0
+	const generation = ++pluginGeneration
+	const pluginFolder = await getPluginFolder()
+	await installPreinstalledPlugins(pluginFolder)
+	const plugins = await getPluginList(pluginFolder, true)
+	if (generation !== pluginGeneration || mainWindow.isDestroyed()) return
 
-			// Add the plugin paths to the pluginPaths array
-			pluginDetails.push(...result)
+	pluginDetails.length = 0
+	for (const { json, folderName } of plugins) {
+		if (!json) continue
+		pluginDetails.push({
+			id: json.name,
+			name: json.pluginName,
+			indexPath: getPluginFileURL(folderName, json.index),
+			...(json.icon && { iconPath: getPluginFileURL(folderName, json.icon) })
 		})
-		.then(() => {
-			// Send the plugin paths to the renderer
-			mainWindow.webContents.send('plugin-paths', pluginDetails)
+	}
+	mainWindow.webContents.send('plugin-paths', pluginDetails)
+
+	if (!(await dockerReady) || generation !== pluginGeneration) return
+	await Promise.all(
+		plugins.map(async ({ folder, json }) => {
+			if (!json?.dockerCompose) return
+			await startDockerCompose({
+				cwd: folder,
+				config: join(folder, json.dockerCompose),
+				onError: (err) => console.error(`Failed to start plugin ${json.pluginName}:`, err)
+			})
 		})
+	)
 }
 
 export async function restartPlugins(
 	pluginDetails: PluginDetail[],
-	mainWindow: BrowserWindow
+	mainWindow: BrowserWindow,
+	dockerReady: Promise<boolean>
 ): Promise<void> {
 	await stopAllPlugins()
 
-	initializePlugins(pluginDetails, mainWindow)
+	await initializePlugins(pluginDetails, mainWindow, dockerReady)
 }
 
 export async function stopAllPlugins(): Promise<void> {
+	pluginGeneration++
 	const pluginFolder = await getPluginFolder()
 	const plugins = await getPluginList(pluginFolder, true)
 

@@ -114,9 +114,12 @@ export function makeExtraWindow({
 	return extraWindow
 }
 
-export function execPromise(cmd: string): Promise<string> {
+export function execPromise(
+	cmd: string,
+	options: { signal?: AbortSignal; timeout?: number } = {}
+): Promise<string> {
 	return new Promise(function (resolve, reject) {
-		exec(cmd, function (err, stdout) {
+		exec(cmd, options, function (err, stdout) {
 			if (err) return reject(err)
 			resolve(stdout)
 		})

@@ -1,4 +1,8 @@
 import {
+	MAIN_SERVER_LAUNCH_STATUS_REQUEST_CHANNEL,
+	type MainServerLaunchStatus
+} from '@shared/main-server-status'
+import {
 	IFrameMessage,
 	IFrameMessageSchema,
 	PluginNodeChildren,
@@ -62,11 +66,24 @@ export function IFrameProvider({ children }: { children: React.ReactNode }): JSX
 
 	// Define the handlers for the different message types
 	const handlers: {
-		[key: string]: (source: MessageEventSource, data: IFrameMessage) => Promise<void>
+		[key: string]: (
+			source: MessageEventSource,
+			data: IFrameMessage,
+			origin: string
+		) => Promise<void>
 	} = {
 		'read-file': handleReadFileRequest,
 		'save-file': handleSaveFileRequest,
 		'register-plugin': updateIframes,
+		'request-local-launch-state': async (source, _request, origin) => {
+			const status: MainServerLaunchStatus = await window.electron.ipcRenderer.invoke(
+				MAIN_SERVER_LAUNCH_STATUS_REQUEST_CHANNEL
+			)
+			source.postMessage(
+				{ type: 'local-launch-state', data: { state: status.state } },
+				{ targetOrigin: origin }
+			)
+		},
 		'request-directory-contents': (source, data) =>
 			handleRequestDirectoryContentsRequest(source, data, directoryPathRef.current)
 	}
@@ -119,7 +136,7 @@ export function IFrameProvider({ children }: { children: React.ReactNode }): JSX
 
 			// Asynchronously handle the message
 			if (message.type in handlers) {
-				handlers[message.type](event.source, message).catch(console.error)
+				handlers[message.type](event.source, message, origin).catch(console.error)
 			}
 		}
 

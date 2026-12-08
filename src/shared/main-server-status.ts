@@ -1,7 +1,7 @@
 // Compose startup is owned by the main process. HTTP availability is observed
 // separately by ServerContext; a completed compose command does not imply readiness.
 export type MainServerLaunchStatus = Readonly<{
-	state: 'idle' | 'starting' | 'started' | 'failed'
+	state: 'idle' | 'waiting-for-docker' | 'starting' | 'started' | 'failed'
 	error: string | null
 }>
 

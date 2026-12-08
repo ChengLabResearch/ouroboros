@@ -77,13 +77,16 @@ async function eventFixture(t, options = {}) {
 			}
 		}
 	})
+	const dockerReady = Promise.resolve(true)
 	events.addPluginEventHandlers(
 		{ on: (channel, handler) => handlers.set(channel, handler) },
 		() => details,
-		() => window
+		() => window,
+		dockerReady
 	)
 	return {
 		...run,
+		dockerReady,
 		window,
 		details,
 		watchers,
@@ -135,7 +138,7 @@ test(
 		)
 		assert.deepEqual(
 			run.lifecycle,
-			[['restart', run.details, run.window]],
+			[['restart', run.details, run.window, run.dockerReady]],
 			'Restart with the current plugin list and main window only after installation'
 		)
 	}
@@ -176,7 +179,7 @@ test(
 		)
 		assert.deepEqual(
 			run.lifecycle,
-			[['restart', run.details, run.window]],
+			[['restart', run.details, run.window, run.dockerReady]],
 			'Restart after the download attempt settles'
 		)
 	}
@@ -215,7 +218,7 @@ test(
 		assert.ok(await stat(other), 'Retain other installed plugins')
 		assert.deepEqual(
 			run.lifecycle,
-			[['stop'], ['initialize', run.details, run.window]],
+			[['stop'], ['initialize', run.details, run.window, run.dockerReady]],
 			'Initialize after shutdown and deletion without a second stop'
 		)
 	}
@@ -301,4 +304,36 @@ test('get-plugin-paths publishes the current plugin details to the main window',
 		run.details,
 		'Pass through the current canonical plugin details array'
 	)
+})
+
+test('plugin paths are available before Docker and only the current discovery starts Compose', async (t) => {
+	const starts = []
+	const run = await pluginInstallFixture(t, { start: async ({ cwd }) => starts.push(cwd) })
+	const folder = await writePlugin(
+		join(run.pluginFolder, 'late'),
+		{ ...pluginManifest, dockerCompose: 'compose.yml' },
+		{ 'compose.yml': 'services: {}' }
+	)
+	const gate = Promise.withResolvers()
+	const paths = []
+	let published = Promise.withResolvers()
+	const window = {
+		isDestroyed: () => false,
+		webContents: {
+			send: (channel) => {
+				assert.equal(channel, 'plugin-paths')
+				published.resolve()
+			}
+		}
+	}
+	const first = run.plugins.initializePlugins(paths, window, gate.promise)
+	await published.promise
+	assert.equal(paths[0].id, pluginManifest.name)
+	assert.deepEqual(starts, [])
+	published = Promise.withResolvers()
+	const second = run.plugins.initializePlugins(paths, window, gate.promise)
+	await published.promise
+	gate.resolve(true)
+	await Promise.all([first, second])
+	assert.deepEqual(starts, [folder])
 })

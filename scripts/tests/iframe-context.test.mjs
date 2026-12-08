@@ -38,6 +38,10 @@ function fixture(t, { invoke = async () => 'file contents' } = {}) {
 		'src/renderer/src/contexts/IFrameContext.tsx',
 		{
 			'@renderer/schemas/iframe-message-schema': schemas,
+			'@shared/main-server-status': loadCommonJsModule(
+				'src/shared/main-server-status.ts',
+				{}
+			),
 			valibot,
 			'../interfaces/file': files,
 			'@renderer/contexts/DirectoryContext': { DirectoryContext: {} },
@@ -238,4 +242,16 @@ test('iframe provider cleanup removes the message listener installed by its effe
 	const run = fixture(t)
 	run.unmount()
 	assert.equal(run.listeners.size, 0, 'Unmounted providers must stop accepting plugin messages')
+})
+
+test('plugin launch state is read from the main process and only its state is sent to the requester', async (t) => {
+	const run = fixture(t, { invoke: async () => ({ state: 'waiting-for-docker', error: null }) })
+	await run.send({ type: 'request-local-launch-state', data: {} })
+	assert.deepEqual(run.calls, [['get-main-server-launch-status']])
+	assert.deepEqual(run.responses, [
+		[
+			{ type: 'local-launch-state', data: { state: 'waiting-for-docker' } },
+			{ targetOrigin: 'http://localhost:5173' }
+		]
+	])
 })

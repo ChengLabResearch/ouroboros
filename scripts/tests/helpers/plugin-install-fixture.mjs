@@ -34,7 +34,7 @@ export async function writePlugin(folder, manifest = pluginManifest, files = {})
 	return folder
 }
 
-export async function pluginInstallFixture(t, { fetchImplementation, build } = {}) {
+export async function pluginInstallFixture(t, { fetchImplementation, build, start } = {}) {
 	const root = await fileSystem.mkdtemp(join(tmpdir(), 'ouroboros-plugin-install-'))
 	t.after(() => fileSystem.rm(root, { recursive: true, force: true }))
 	const userData = join(root, 'user data')
@@ -84,6 +84,7 @@ export async function pluginInstallFixture(t, { fetchImplementation, build } = {
 					})
 			},
 			'./servers/docker': {
+				startDockerCompose: start,
 				// Installation must construct the actual compose paths, but no Docker
 				// daemon or plugin process is needed to verify those arguments.
 				buildDockerCompose: async (options) => {
@@ -91,7 +92,9 @@ export async function pluginInstallFixture(t, { fetchImplementation, build } = {
 					await build?.(options)
 				}
 			},
-			'./servers/file-server': {}
+			'./servers/file-server': {
+				getPluginFileURL: (folder, file) => `http://localhost:3000/${folder}/${file}`
+			}
 		},
 		{ console: logger }
 	)

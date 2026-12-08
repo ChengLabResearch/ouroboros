@@ -5,6 +5,7 @@ import { execFile } from 'child_process'
 import bodyParser from 'body-parser'
 import { deleteFilesFromVolumeFolder } from './volume-cleanup.mjs'
 import { copyFileToHostCommand, copyFileToVolumeCommand } from './volume-copy.mjs'
+import { copyFirstFrameToVolume } from './first-frame-transfer.mjs'
 
 const app = express()
 app.use(cors())
@@ -24,9 +25,9 @@ function runCommand(args) {
 	})
 }
 
-const copyHandler = (toVolume) => async (req, res) => {
-	const { volumeName, pluginFolderName, files } = req.body
-	try {
+const copyPaths =
+	(toVolume) =>
+	async ({ volumeName, pluginFolderName, files }) => {
 		await Promise.all(
 			files.map(async (file) => {
 				const { sourcePath, targetPath } = file
@@ -55,15 +56,26 @@ const copyHandler = (toVolume) => async (req, res) => {
 				await runCommand(command)
 			})
 		)
+	}
+
+const copyHandler = (transfer) => async (req, res) => {
+	try {
+		await transfer(req.body)
 		res.status(200).send('Files copied successfully.')
 	} catch (error) {
 		res.status(500).send(`Error copying files: ${error}`)
 	}
 }
 
-app.post('/copy-to-volume', copyHandler(true))
-
-app.post('/copy-to-host', copyHandler(false))
+app.post('/copy-to-volume', copyHandler(copyPaths(true)))
+app.post('/copy-to-host', copyHandler(copyPaths(false)))
+app.post(
+	'/copy-first-frame-to-volume',
+	copyHandler(async (request) => {
+		// No mapping can still be writing when the caller releases its scratch.
+		for (const file of request.files) await copyFirstFrameToVolume(request, file, runCommand)
+	})
+)
 
 app.post('/clear-plugin-folder', async (req, res) => {
 	const { volumeName, pluginFolderName } = req.body

@@ -63,3 +63,47 @@ export function copyFileToHostCommand(
 		...(hostOwner === undefined ? [] : [hostOwner])
 	)
 }
+
+/** Publish one selected file under the original input's name and shape. */
+export function copyFirstFrameCommand(
+	sourceFolder,
+	fileName,
+	volumeName,
+	destFolder,
+	inputName,
+	directory
+) {
+	// The partial transfer writes only to a newly claimed destination. Walk the
+	// volume path a component at a time so existing symlinks cannot redirect it.
+	const script = `set -eu
+	cd /volume
+	remaining=$1
+	while [ -n "$remaining" ]; do
+		part=\${remaining%%/*}
+		if [ "$remaining" = "$part" ]; then remaining=; else remaining=\${remaining#*/}; fi
+		[ ! -L "./$part" ] && mkdir -p "./$part" && cd "./$part" || exit 1
+	done
+	dest="./$3"
+	owner=$(stat -c '%u:%g' .)
+	if [ "$4" = dir ]; then
+		mkdir "$dest"
+		trap 'rm -f "$dest/$2"; rmdir "$dest"' EXIT
+		cp "/host/$2" "$dest/$2"
+	else
+		[ ! -L "$dest" ] && [ ! -e "$dest" ] || exit 1
+		(set -C; : > "$dest") || exit 1
+		trap 'rm -f "$dest"' EXIT
+		cp "/host/$2" "$dest"
+	fi
+	chown -R "$owner" "$dest"
+	trap - EXIT`
+	return copyCommand(
+		sourceFolder,
+		volumeName,
+		script,
+		destFolder,
+		fileName,
+		inputName,
+		directory ? 'dir' : 'file'
+	)
+}

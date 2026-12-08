@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { registerHooks } from 'node:module'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 
 const serverURL = new URL('../../resources/processes/volume-server-script.mjs', import.meta.url)
@@ -207,4 +210,37 @@ test('cleanup routes use the same argument-based Docker runner', async (t) => {
 		assert.ok(!args[7].includes(pluginFolderName))
 	}
 	assert.deepEqual(server.calls[0].args.slice(8), ['sh', `/volume/${pluginFolderName}`])
+})
+
+test('first-frame route schedules just the first TIFF in plugin filename order', async (t) => {
+	const server = await serverFixture(t)
+	const root = await mkdtemp(path.join(tmpdir(), 'volume-frame-test-'))
+	t.after(() => rm(root, { recursive: true, force: true }))
+	const input = path.join(root, "scan 'A' $1")
+	await mkdir(input)
+	for (const name of ['2.tif', '10.TIFF', '00.json'])
+		await writeFile(path.join(input, name), name)
+	await mkdir(path.join(input, '00.tif'))
+	const request = {
+		volumeName: 'test-volume',
+		pluginFolderName: 'test-plugin',
+		files: [{ sourcePath: input, targetPath: 'private/preview' }]
+	}
+	const result = await server.request('/copy-first-frame-to-volume', request)
+	assert.equal(result.status, 200, result.body)
+	assert.equal(server.calls.length, 1)
+	const [{ file, args }] = server.calls
+	assert.equal(file, 'docker')
+	assert.equal(args[3], `${input}:/host`)
+	assert.deepEqual(args.slice(13), [
+		'test-plugin/private/preview',
+		'10.TIFF',
+		path.basename(input),
+		'dir'
+	])
+	assert.ok(!args[11].includes(path.basename(input)))
+
+	request.files[0].targetPath = '../other'
+	assert.equal((await server.request('/copy-first-frame-to-volume', request)).status, 500)
+	assert.equal(server.calls.length, 1)
 })

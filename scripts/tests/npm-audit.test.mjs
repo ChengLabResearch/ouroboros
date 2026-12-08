@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +8,7 @@ import test from 'node:test'
 
 const validator = fileURLToPath(new URL('../validate-npm-audit.mjs', import.meta.url))
 const sprintfAdvisory = 'GHSA-hp3w-g68c-fv3c'
-const routerAdvisory = 'GHSA-qwww-vcr4-c8h2'
+const globAdvisory = 'GHSA-c6wh-w8c3-cv3g'
 
 function advisory(name, id) {
 	return { name, url: `https://github.com/advisories/${id}` }
@@ -32,18 +32,10 @@ function packagingReport() {
 	}
 }
 
-function runAudit(report, { status = 1, routerVersion = '7.18.2', packages = {} } = {}) {
+function runAudit(report, { status = 1, packages = {} } = {}) {
 	const directory = mkdtempSync(join(tmpdir(), 'ouroboros-audit-test-'))
 	try {
 		writeFileSync(join(directory, 'package-lock.json'), JSON.stringify({ packages }))
-		for (const name of ['react-router', 'react-router-dom']) {
-			const packageDirectory = join(directory, 'node_modules', name)
-			mkdirSync(packageDirectory, { recursive: true })
-			writeFileSync(
-				join(packageDirectory, 'package.json'),
-				JSON.stringify({ version: routerVersion })
-			)
-		}
 		const npm = join(directory, 'npm.cjs')
 		writeFileSync(
 			npm,
@@ -125,17 +117,28 @@ test('matches advisory URLs exactly and only at the approved source package', ()
 	assert.equal(runAudit(wrongSource).status, 1)
 })
 
-test('preserves the React Router version guard alone and with the packaging exception', () => {
-	const router = {
-		'react-router': { via: [advisory('react-router', routerAdvisory)] },
-		'react-router-dom': { via: ['react-router'] }
+test('limits the glob advisory to reviewed dev-only paths and checks every locked copy', () => {
+	const glob = 'node_modules/glob'
+	const asar = 'node_modules/@electron/asar'
+	const report = {
+		vulnerabilities: {
+			'@electron/asar': { via: ['glob'], nodes: [asar] },
+			glob: { via: [advisory('glob', globAdvisory)], nodes: [glob] }
+		}
 	}
-	for (const report of [
-		{ vulnerabilities: router },
-		{ vulnerabilities: { ...packagingReport().vulnerabilities, ...router } }
+	const packages = { [asar]: { dev: true }, [glob]: { dev: true, version: '7.2.3' } }
+	const accepted = runAudit(report, { packages })
+	assert.equal(accepted.status, 0, accepted.stderr)
+	assert.match(accepted.stderr, new RegExp(globAdvisory))
+
+	assert.equal(runAudit(report, { packages: { ...packages, [asar]: { dev: false } } }).status, 1)
+	const nested = asar + '/node_modules/glob'
+	report.vulnerabilities.glob.nodes.push(nested)
+	for (const copy of [
+		{ dev: true, version: '14.0.5' },
+		{ dev: false, version: '7.2.3' }
 	]) {
-		assert.equal(runAudit(report).status, 0)
-		assert.equal(runAudit(report, { routerVersion: '7.18.1' }).status, 1)
+		assert.equal(runAudit(report, { packages: { ...packages, [nested]: copy } }).status, 1)
 	}
 })
 

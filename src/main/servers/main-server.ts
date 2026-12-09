@@ -28,6 +28,10 @@ function setLaunchStatus(status: MainServerLaunchStatus): void {
 	for (const listener of launchListeners) listener(status)
 }
 
+export function waitingForDocker(): void {
+	setLaunchStatus({ state: 'waiting-for-docker', error: null })
+}
+
 function launchErrorMessage(error: unknown): string {
 	// docker-compose rejects with its captured result rather than an Error when
 	// the command exits unsuccessfully. Preserve stderr for actionable diagnostics.

@@ -10,9 +10,11 @@ import {
 } from '../shared/main-server-status'
 
 export function handleEvents({
+	dockerReady,
 	getMainWindow,
 	getPluginDetails
 }: {
+	dockerReady: Promise<boolean>
 	getMainWindow: () => BrowserWindow
 	getPluginDetails: () => PluginDetail[]
 }): void {
@@ -24,7 +26,7 @@ export function handleEvents({
 	})
 
 	// Add plugin event handlers
-	addPluginEventHandlers(ipcMain, getPluginDetails, getMainWindow)
+	addPluginEventHandlers(ipcMain, getPluginDetails, getMainWindow, dockerReady)
 
 	// A snapshot also serves renderers that connect after startup has finished.
 	ipcMain.handle(MAIN_SERVER_LAUNCH_STATUS_REQUEST_CHANNEL, getMainServerLaunchStatus)

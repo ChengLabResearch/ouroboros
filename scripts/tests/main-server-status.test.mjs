@@ -28,7 +28,8 @@ function fixture() {
 				},
 				downAll: async (options) => stops.push(options)
 			},
-			'../helpers': {}
+			'../helpers': {},
+			'node:timers/promises': {}
 		},
 		logger
 	)
@@ -192,4 +193,61 @@ test('shared compose helper still leaves plugin error policy to the existing cal
 	await pluginStart
 	assert.deepEqual(errors, [error])
 	assert.deepEqual(run.snapshot(), { state: 'idle', error: null })
+})
+
+test('late Docker shares one bounded startup wait and stops polling after success', async () => {
+	const delays = []
+	const docker = loadModule(
+		'src/main/servers/docker.ts',
+		{
+			'docker-compose': {},
+			'../helpers': {
+				execPromise: async (cmd) => {
+					assert.equal(cmd, 'docker info')
+					if (delays.length < 5) throw new Error('daemon unavailable')
+				}
+			},
+			'node:timers/promises': { setTimeout: async (delay) => delays.push(delay) }
+		},
+		console
+	)
+	const run = fixture()
+	const ready = docker.waitForDocker(new AbortController().signal, run.server.waitingForDocker)
+	await Promise.all([
+		ready.then(async (available) => {
+			assert.ok(available)
+			const launch = run.server.startMainServerProduction()
+			run.starts[0].resolve()
+			await launch
+		}),
+		ready
+	])
+	assert.deepEqual(delays, [5000, 10000, 20000, 30000, 30000])
+	assert.deepEqual(
+		run.sent.map(({ status }) => status.state),
+		['waiting-for-docker', 'starting', 'started']
+	)
+})
+
+test('closing Ouroboros during a Docker wait cancels the pending launch', async () => {
+	const controller = new AbortController()
+	const docker = loadModule(
+		'src/main/servers/docker.ts',
+		{
+			'docker-compose': {},
+			'../helpers': {
+				execPromise: async () => {
+					throw new Error('daemon unavailable')
+				}
+			},
+			'node:timers/promises': {
+				setTimeout: async (_ms, _value, { signal }) => {
+					controller.abort()
+					signal.throwIfAborted()
+				}
+			}
+		},
+		console
+	)
+	assert.equal(await docker.waitForDocker(controller.signal, () => {}), false)
 })

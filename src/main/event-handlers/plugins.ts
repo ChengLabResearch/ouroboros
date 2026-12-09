@@ -23,7 +23,8 @@ const PLUGIN_WINDOW = {
 export function addPluginEventHandlers(
 	ipcMain: IpcMain,
 	getPluginDetails: () => PluginDetail[],
-	getMainWindow: () => BrowserWindow
+	getMainWindow: () => BrowserWindow,
+	dockerReady: Promise<boolean>
 ): void {
 	let pluginSubscription: Watcher | null = null
 	let pluginWindow: BrowserWindow | null = null
@@ -69,7 +70,7 @@ export function addPluginEventHandlers(
 		// Download the plugin from the given github URL
 		downloadPlugin(url).then(() => {
 			// Restart the plugins
-			restartPlugins(getPluginDetails(), getMainWindow())
+			restartPlugins(getPluginDetails(), getMainWindow(), dockerReady)
 		})
 	})
 
@@ -77,7 +78,7 @@ export function addPluginEventHandlers(
 		// Copy the plugin from the given folder
 		addLocalPlugin(folderPath).then(() => {
 			// Restart the plugins
-			restartPlugins(getPluginDetails(), getMainWindow())
+			restartPlugins(getPluginDetails(), getMainWindow(), dockerReady)
 		})
 	})
 
@@ -87,7 +88,7 @@ export function addPluginEventHandlers(
 		// Delete the plugin folder
 		deletePlugin(pluginFolder).then(() => {
 			// Restart the plugins
-			initializePlugins(getPluginDetails(), getMainWindow())
+			initializePlugins(getPluginDetails(), getMainWindow(), dockerReady)
 		})
 	})
 

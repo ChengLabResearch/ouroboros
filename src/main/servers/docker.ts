@@ -1,35 +1,27 @@
 import { buildAll, downAll, upAll } from 'docker-compose'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { execPromise } from '../helpers'
 
-export async function checkDocker(): Promise<{ available: boolean; error: string | null }> {
-	const commands = [
-		{
-			cmd: 'docker --version',
-			successMsg: 'Docker is installed',
-			failureMsg: 'Docker is not installed'
-		},
-		{ cmd: 'docker info', successMsg: 'Docker is running', failureMsg: 'Docker is not running' }
-	]
-
-	const results = await commands.reduce(async function (p, command) {
-		const results: { success: boolean; message: string }[] = await p
+// A single startup probe is shared by the main server and every plugin.
+export async function waitForDocker(signal: AbortSignal, onWaiting: () => void): Promise<boolean> {
+	let delay = 5000
+	while (!signal.aborted) {
 		try {
-			const stdout = await execPromise(command.cmd)
-			results.push({ success: true, message: command.successMsg + ': ' + stdout.trim() })
-		} catch (err) {
-			results.push({ success: false, message: command.failureMsg + ': ' + `${err}` })
+			await execPromise('docker info', { signal, timeout: 5000 })
+			return !signal.aborted
+		} catch {
+			if (signal.aborted) return false
+			if (delay === 5000) onWaiting()
+			try {
+				await sleep(delay, undefined, { signal })
+			} catch (error) {
+				if (signal.aborted) return false
+				throw error
+			}
+			delay = Math.min(delay * 2, 30000)
 		}
-		return results
-	}, Promise.resolve<{ success: boolean; message: string }[]>([]))
-
-	// If any of the commands failed, return the error message
-	const failed = results.filter((result) => !result.success)
-
-	if (failed.length > 0) {
-		return { available: false, error: failed[0].message }
 	}
-
-	return { available: true, error: null }
+	return false
 }
 
 export async function startDockerCompose({

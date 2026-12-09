@@ -12,8 +12,10 @@ import {
 	startMainServerDevelopment,
 	startMainServerProduction,
 	stopMainServerDevelopment,
-	stopMainServerProduction
+	stopMainServerProduction,
+	waitingForDocker
 } from './servers/main-server'
+import { waitForDocker } from './servers/docker'
 import { startVolumeServer, stopVolumeServer } from './servers/volume-server'
 import { initLogging } from './logging'
 
@@ -26,7 +28,9 @@ const pluginDetails: PluginDetail[] = []
 const getMainWindow = (): BrowserWindow => mainWindow
 const getPluginDetails = (): PluginDetail[] => pluginDetails
 
-function createWindow(): void {
+const shutdown = new AbortController()
+
+function createWindow(dockerReady: Promise<boolean>): void {
 	console.info('Starting Ouroboros')
 
 	mainWindow = new BrowserWindow({
@@ -61,16 +65,16 @@ function createWindow(): void {
 	}
 
 	// Start all plugins
-	initializePlugins(pluginDetails, mainWindow)
+	void initializePlugins(pluginDetails, mainWindow, dockerReady)
 
 	startPluginFileServer()
 
 	// Start the main server
-	if (is.dev) {
-		void startMainServerDevelopment()
-	} else {
-		void startMainServerProduction()
-	}
+	void dockerReady.then(async (ready) => {
+		if (ready && !shutdown.signal.aborted) {
+			await (is.dev ? startMainServerDevelopment() : startMainServerProduction())
+		}
+	})
 
 	// Start the docker volume server
 	startVolumeServer()
@@ -88,21 +92,24 @@ app.whenReady().then(() => {
 		optimizer.watchWindowShortcuts(window)
 	})
 
+	const dockerReady = waitForDocker(shutdown.signal, waitingForDocker)
 	handleEvents({
+		dockerReady,
 		getMainWindow,
 		getPluginDetails
 	})
 
-	createWindow()
+	createWindow(dockerReady)
 
 	app.on('activate', function () {
 		// On macOS it's common to re-create a window in the app when the
 		// dock icon is clicked and there are no other windows open.
-		if (BrowserWindow.getAllWindows().length === 0) createWindow()
+		if (BrowserWindow.getAllWindows().length === 0) createWindow(dockerReady)
 	})
 })
 
 app.on('window-all-closed', async () => {
+	shutdown.abort()
 	try {
 		// Stop all plugins and other servers before quitting
 		await Promise.all([

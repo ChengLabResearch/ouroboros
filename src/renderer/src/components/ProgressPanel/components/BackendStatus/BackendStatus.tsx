@@ -6,6 +6,7 @@ import styles from './BackendStatus.module.css'
 
 const LAUNCH_STATUS: Record<MainServerLaunchStatus['state'], PresentationStatus> = {
 	idle: 'waiting',
+	'waiting-for-docker': 'waiting',
 	starting: 'running',
 	started: 'complete',
 	failed: 'failed'
@@ -27,7 +28,9 @@ export default function BackendStatus({
 			? 'Local launch failed'
 			: launchStatus?.state === 'starting'
 				? 'Starting backend'
-				: 'Waiting for backend'
+				: launchStatus?.state === 'waiting-for-docker'
+					? 'Waiting for Docker'
+					: 'Waiting for backend'
 	const status: PresentationStatus = launchFailed
 		? connected
 			? 'warning'
@@ -63,6 +66,15 @@ export default function BackendStatus({
 					</dd>
 				</div>
 			</dl>
+			{launchStatus?.state === 'waiting-for-docker' && (
+				<p>
+					Waiting for Docker to start. Open Docker Desktop or{' '}
+					<a href="https://docs.docker.com/get-docker/" target="_blank" rel="noreferrer">
+						install Docker
+					</a>
+					.
+				</p>
+			)}
 			{launchFailed && launchStatus.error && (
 				<Alert
 					type="warning"

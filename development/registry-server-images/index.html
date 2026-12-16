@@ -532,14 +532,14 @@ Production packages use the image digest pinned in
 so application startup pulls the image instead of building it locally.</p>
 <h2 id="published-image">Published Image</h2>
 <p>The <code>Build and Certify Server Image</code> workflow tests Python changes, builds the
-wheel, and builds <code>python/Dockerfile-prod</code> on pull requests. PR runs do not publish
+wheel, and builds <code>python/Dockerfile-prod</code> on native amd64 and arm64 Linux runners. PR runs do not publish
 an image. On <code>main</code>, the workflow publishes <code>sha-&lt;full-commit&gt;</code> and records the
-registry repository, image digest, and source commit in a certified server
+registry repository, verified two-platform index digest, and source commit in a certified server
 manifest. A later release-lock update selects that image for desktop packages.
 Application version tags do not rebuild the wheel or server image.</p>
 <h2 id="base-image-pin">Base Image Pin</h2>
-<p>Both Python Dockerfiles keep the readable <code>thehale/python-poetry</code> tag paired
-with an immutable digest. When upgrading that base, review the upstream image,
+<p>Both Python Dockerfiles keep the official Python slim tag paired with a multi-platform
+index digest and install the pinned Poetry version in its own virtual environment. When upgrading that base, review the upstream image,
 resolve the new tag's digest, and update the tag and digest in
 <code>python/Dockerfile</code> and <code>python/Dockerfile-prod</code> together in the same reviewed
 change. Do not refresh the digest without an intentional base-image review.</p>

@@ -8,8 +8,8 @@
 	],
 	"serverImage": {
 		"repository": "ghcr.io/chenglabresearch/ouroboros-server",
-		"digest": "sha256:2bd8782cebbb3a6a4937d8b6dbc07dd1afcdd308f56f7d3166b981b7bd48a935",
-		"sourceCommit": "31807a989127ab2e81180919f5badbc870c24f6b"
+		"digest": "sha256:131b2b8e9a0910c40990c94a5c325d0e58d8c68d73d2a0f49f58badeb34c6dfe",
+		"sourceCommit": "5e2aa260e27487268aece206baf8bea29c119088"
 	},
 	"plugins": {
 		"neuroglancer": {

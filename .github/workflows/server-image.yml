@@ -9,6 +9,7 @@ on:
         branches:
             - main
         paths:
+            - .github/workflows/server-image.yml
             - python/**
     workflow_dispatch:
 
@@ -17,7 +18,15 @@ env:
 
 jobs:
     server-image:
-        runs-on: ubuntu-24.04
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - arch: amd64
+                      runner: ubuntu-24.04
+                    - arch: arm64
+                      runner: ubuntu-24.04-arm
+        runs-on: ${{ matrix.runner }}
         timeout-minutes: 30
         permissions:
             contents: read
@@ -32,11 +41,6 @@ jobs:
               uses: actions/setup-python@v7
               with:
                   python-version: '3.11'
-
-            - name: Install Node.js
-              uses: actions/setup-node@v7
-              with:
-                  node-version: 24
 
             - name: Install Poetry
               uses: abatilo/actions-poetry@v4
@@ -90,20 +94,77 @@ jobs:
               with:
                   context: ./python
                   file: ./python/Dockerfile-prod
-                  push: ${{ github.event_name != 'pull_request' }}
-                  tags: ${{ steps.meta.outputs.tags }}
+                  platforms: linux/${{ matrix.arch }}
+                  outputs: ${{ github.event_name == 'pull_request' && 'type=cacheonly' || format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.REGISTRY_IMAGE) }}
                   labels: ${{ steps.meta.outputs.labels }}
 
-            - name: Record certified server digest
+            - name: Save platform digest
               if: github.event_name != 'pull_request'
+              env:
+                  DIGEST: ${{ steps.build.outputs.digest }}
+              run: echo "${DIGEST}" > "${RUNNER_TEMP}/${{ matrix.arch }}.digest"
+
+            - name: Upload platform digest
+              if: github.event_name != 'pull_request'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: server-digest-${{ matrix.arch }}
+                  path: ${{ runner.temp }}/${{ matrix.arch }}.digest
+                  if-no-files-found: error
+                  overwrite: true
+                  retention-days: 1
+
+    certify:
+        needs: server-image
+        if: github.event_name != 'pull_request'
+        runs-on: ubuntu-24.04
+        permissions:
+            contents: read
+            packages: write
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Install Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+
+            - uses: docker/setup-buildx-action@v4
+
+            - uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Download native build digests
+              uses: actions/download-artifact@v8
+              with:
+                  pattern: server-digest-*
+                  merge-multiple: true
+                  path: ${{ runner.temp }}/digests
+
+            - name: Publish and verify server index
+              id: index
+              working-directory: ${{ runner.temp }}/digests
+              run: |
+                  set -euo pipefail
+                  docker buildx imagetools create --tag "${REGISTRY_IMAGE}:sha-${GITHUB_SHA}" \
+                      --metadata-file index.json \
+                      "${REGISTRY_IMAGE}@$(cat amd64.digest)" "${REGISTRY_IMAGE}@$(cat arm64.digest)"
+                  digest="$(jq -er '."containerimage.descriptor".digest' index.json)"
+                  docker buildx imagetools inspect "${REGISTRY_IMAGE}@${digest}" --raw | \
+                      jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
+                  echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+
+            - name: Record certified server digest
               run: node scripts/write-server-image-manifest.mjs
               env:
                   OUROBOROS_SERVER_IMAGE_REPOSITORY: ${{ env.REGISTRY_IMAGE }}
-                  OUROBOROS_SERVER_IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+                  OUROBOROS_SERVER_IMAGE_DIGEST: ${{ steps.index.outputs.digest }}
                   OUROBOROS_SERVER_SOURCE_COMMIT: ${{ github.sha }}
 
             - name: Upload certified server manifest
-              if: github.event_name != 'pull_request'
               uses: actions/upload-artifact@v7
               with:
                   name: server-image-${{ github.sha }}

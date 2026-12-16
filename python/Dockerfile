@@ -1,4 +1,4 @@
-FROM thehale/python-poetry:2.1.3-py3.11-slim@sha256:4e091da0d71700b404a2844ac3bbd4aaa3450a6421c469935ae165d41252a964 AS builder
+FROM python:3.11.12-slim-bookworm@sha256:dbf1de478a55d6763afaa39c2f3d7b54b25230614980276de5cacdde79529d0c AS builder
 
 ENV POETRY_NO_INTERACTION=1 \
     POETRY_VIRTUALENVS_IN_PROJECT=1 \
@@ -8,11 +8,18 @@ ENV POETRY_NO_INTERACTION=1 \
 
 RUN apt-get update -y \
     && apt-get install -y --no-install-recommends \
-    gcc \
+    g++ \
     libpq-dev \
     cargo \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# Install the build tool outside the server's locked virtual environment.
+RUN python -m venv /opt/poetry \
+    && /opt/poetry/bin/pip install --no-cache-dir poetry==2.1.3 \
+    && ln -s /opt/poetry/bin/poetry /usr/local/bin/poetry \
+    && groupadd --gid 1000 nonroot \
+    && useradd --uid 1000 --gid 1000 --no-create-home --shell /bin/bash nonroot
 
 WORKDIR /app
 

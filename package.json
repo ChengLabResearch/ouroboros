@@ -78,7 +78,11 @@
 			"node-gyp": "https://codeload.github.com/nodejs/node-gyp/tar.gz/d2ba4e579a29750fbbc80f3e47d856bb3a6e8f25"
 		},
 		"app-builder-lib": {
+			"semver@~7.7.3": "~7.8.6",
 			"tar": "^8.1.5"
+		},
+		"electron-updater": {
+			"semver@~7.7.3": "~7.8.6"
 		},
 		"minimatch@>=7.0.0 <11.0.1": "^11.0.1"
 	}

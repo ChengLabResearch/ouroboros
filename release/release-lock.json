@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 1,
-	"releaseVersion": "1.6.3",
+	"releaseVersion": "1.6.4",
 	"packageFlavors": [
 		"core",
 		"with-plugins-cpu",
@@ -24,24 +24,24 @@
 			"id": "auto-segmentation",
 			"variant": "cpu",
 			"repository": "ChengLabResearch/ouroboros_autoseg_plugin",
-			"tag": "v0.4.0-beta.9",
-			"asset": "auto-segmentation-v0.4.0-beta.9-cpu.zip",
-			"assetSha256": "a60cf557ee5213fa0af0e0356ff04be60a25b42b7cb4cbe5d7e3a78ef3bd619d",
-			"sourceCommit": "719d8427fe1cac3fe188acb21a74097358e82516",
-			"backendImage": "ghcr.io/chenglabresearch/ouroboros-autoseg-backend@sha256:c06e244fd86829b1f42e58aa52ebe878e2724934633f8827a1d862da567c582e",
-			"backendImageDigest": "sha256:c06e244fd86829b1f42e58aa52ebe878e2724934633f8827a1d862da567c582e",
+			"tag": "v0.4.0",
+			"asset": "auto-segmentation-v0.4.0-cpu.zip",
+			"assetSha256": "a55f7edb0e5c4ecf77b5501cc9966d62c240c2ce50eedaee4b4662013fae44c2",
+			"sourceCommit": "92963577c76d3f82c95791189ace2243aca29e90",
+			"backendImage": "ghcr.io/chenglabresearch/ouroboros-autoseg-backend@sha256:f7c74ba1d392a5fb8be5dfe5e7e4e43e62e006d2ab6c2a59187cd5d130ea6a86",
+			"backendImageDigest": "sha256:f7c74ba1d392a5fb8be5dfe5e7e4e43e62e006d2ab6c2a59187cd5d130ea6a86",
 			"verifyEmbeddedBackendImage": true
 		},
 		"autosegCuda": {
 			"id": "auto-segmentation",
 			"variant": "cuda",
 			"repository": "ChengLabResearch/ouroboros_autoseg_plugin",
-			"tag": "v0.4.0-beta.9",
-			"asset": "auto-segmentation-v0.4.0-beta.9-cuda.zip",
-			"assetSha256": "3cb53579d037f16833df85d8943e754de3c8eb633b94f3cbf9ba813ed038c7ae",
-			"sourceCommit": "719d8427fe1cac3fe188acb21a74097358e82516",
-			"backendImage": "ghcr.io/chenglabresearch/ouroboros-autoseg-backend@sha256:0f6a66f68f0c0a6cf2dcc6b14685c952f15192e6ac7d6df8dd09204ffe822975",
-			"backendImageDigest": "sha256:0f6a66f68f0c0a6cf2dcc6b14685c952f15192e6ac7d6df8dd09204ffe822975",
+			"tag": "v0.4.0",
+			"asset": "auto-segmentation-v0.4.0-cuda.zip",
+			"assetSha256": "deb9c24da561af0365163f45b543b5ee5764dd82c0361ccb045e61b555885852",
+			"sourceCommit": "92963577c76d3f82c95791189ace2243aca29e90",
+			"backendImage": "ghcr.io/chenglabresearch/ouroboros-autoseg-backend@sha256:ef4a7aaccda366847dfaae3dae5e0f9ef7ad3c5803a2bc4d393193110bfcc832",
+			"backendImageDigest": "sha256:ef4a7aaccda366847dfaae3dae5e0f9ef7ad3c5803a2bc4d393193110bfcc832",
 			"verifyEmbeddedBackendImage": true
 		}
 	}
